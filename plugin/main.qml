@@ -23,6 +23,9 @@ Item {
     iconColor: QfTheme.toolButtonColor
     bgcolor: QfTheme.toolButtonBackgroundColor
     round: true
+    visible: cloudProjectsModel.currentProject
+    width: cloudProjectsModel.currentProject ? 48 : 0
+    height: width
     
     onClicked: {
       if (checkPackageReadiness()) {
