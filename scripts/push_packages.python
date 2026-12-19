@@ -1,0 +1,119 @@
+import argparse
+import json
+import logging
+import sys
+import requests
+import tempfile
+import zipfile
+
+from requests.adapters import HTTPAdapter, Retry
+from requests_toolbelt.multipart.encoder import MultipartEncoderMonitor
+from pathlib import Path
+
+from qfieldcloud_sdk import sdk
+
+logger = logging.getLogger(__file__)
+logger.setLevel(logging.DEBUG)
+logger_console_out = logging.StreamHandler(sys.stdout)
+logger_console_out.setFormatter(logging.Formatter("%(levelname)s - %(message)s"))
+logger.addHandler(logger_console_out)
+
+def upload_file(url, local_filename):
+    with open(local_filename, "rb") as local_file:
+        encoder_params = {}
+    
+        multipart_data = MultipartEncoderMonitor.from_fields(
+            fields={
+                "file": (
+                    str(local_filename),
+                    local_file,
+                    None,
+                ),
+            }
+        )
+
+        return client._request(
+            "POST",
+            url,
+            data=multipart_data,
+            headers={
+                "Content-Type": multipart_data.content_type,
+                "Accept": "application/json",
+            },
+        )
+
+def upload_package(zip_file):
+    zip_name = Path(zip_file).name
+    with tempfile.TemporaryDirectory(delete=False) as tmp_directory:
+        tmp_path = Path(tmp_directory)
+        
+        with zipfile.ZipFile(zip_file, "r") as zf:
+            zf.extractall(tmp_path)
+    
+        deltafile_path = tmp_path / "deltafile.json"
+        if not deltafile_path.exists():
+            logger.info(f"{zip_name}: Skipped, deltafile.json not available")
+            return False
+    
+        projectdetails_path = tmp_path / "projectdetails.json"
+        if not projectdetails_path.exists():
+            logger.info(f"{zip_name}: Skipped, projectdetails.json not available")
+            return False
+        
+        projectdetails = {}
+        try:
+            with open(str(projectdetails_path), "r", encoding="utf-8") as file:
+                projectdetails = json.load(file)
+        except:
+            logger.info(f"{zip_name}: Skipped, problematic projectdetails.json")
+            return False
+        
+        if "project_id" not in projectdetails:
+            logger.info(f"{zip_name}: Skipped, project_id detail not available")
+            return False
+        
+
+        logger.info(f"{zip_name}: Uploading file {str(deltafile_path)}")
+        upload_file(f"deltas/{projectdetails["project_id"]}/", deltafile_path)
+    
+        attachments_path = tmp_path / "attachments"
+        attachments = attachments_path.glob("**/*")
+        for attachment in attachments:
+            if attachment.is_dir():
+                continue
+            
+            attachment_relative_path = attachment.relative_to(attachments_path).as_posix()
+
+            logger.info(f"{zip_name}: Uploading file {str(attachment)}")
+            upload_file(f"files/{projectdetails["project_id"]}/{attachment_relative_path}", attachment)
+
+    logger.info(f"{zip_file}: Successfully pushed")
+    return True
+
+parser = argparse.ArgumentParser(description="Upload data mule zip packages.")
+parser.add_argument("-u", "--username", required=True, help="QFieldCloud username")
+parser.add_argument("-p", "--password", required=True, help="QFieldCloud password")
+parser.add_argument("files", nargs="+", help="One or more zip files to upload")
+
+args = parser.parse_args()
+
+client = sdk.Client(url="https://app.qfield.cloud/api/v1/")
+if not client.login(username=args.username, password=args.password):
+    sys.exit("Invalid QFieldCloud credentials.")
+
+if not args.files:
+    sys.exit("No data mule package was provided.")
+
+zip_files = []
+for arg in args.files:
+    zip_file = Path(arg)
+
+    if zip_file.suffix.lower() != ".zip":
+        logger.warning(f"Skipping non-zip file: {zip_file}")
+        continue
+
+    zip_files.append(zip_file)
+
+for zip_file in sorted(zip_files, key=lambda p: p.name.lower()):
+    logger.info(f"{zip_file}: Process package")
+    upload_package(zip_file)
