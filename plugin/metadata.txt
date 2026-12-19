@@ -1,0 +1,7 @@
+[general]
+name=Package 4 Mule
+description=Package your local changes and attachments while in offline areas within QField for mules to relay them back to QFieldCloud
+author=OPENGIS.ch
+icon=icon.svg
+version=0.7
+homepage=https://www.opengis.ch/
