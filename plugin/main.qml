@@ -20,7 +20,7 @@ Item {
   QfToolButton {
     id: packagingButton
     iconSource: 'icon.svg'
-    iconColor: QfTheme.toolButtonColor
+    iconColor: cloudProjectsModel.currentProject && cloudProjectsModel.layerObserver.deltaFileWrapper.count > 0 ? QfTheme.cloudColor : QfTheme.toolButtonColor
     bgcolor: QfTheme.toolButtonBackgroundColor
     round: true
     visible: cloudProjectsModel.currentProject
@@ -80,6 +80,7 @@ Item {
       return;
     }
 
+    const deltaFileWrapper = cloudProjectsModel.layerObserver.deltaFileWrapper;
     const projectFolder = QfFileUtils.absolutePath(qgisProject.fileName);
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     let zipFilePath = QfFileUtils.nativeSeparatorsPath(projectFolder + '/mule_packages/mule_package-'+cloudConnection.username+'-'+timestamp+'.zip');
